@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Puzzle Complexity Atelier — Geospatial vs. Perceptual Jigsaw Analysis</title>
+  <meta
+    name="description"
+    content="Analyze any painting or photograph to measure jigsaw puzzle complexity from geospatial piece distance versus perceptual color and brushwork similarity."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2323477a'/%3E%3Cpath d='M8 8h7v7H8zm9 0h7v7h-7zM8 17h7v7H8zm9 0h7v7h-7z' fill='%23fffdf8' opacity='0.92'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <h1 class="site-title">Puzzle Complexity Atelier</h1>
+        <p class="site-subtitle">
+          Scoring jigsaw difficulty by comparing geospatial piece distance against perceptual CIELAB color &amp; brushstroke pattern similarity.
+        </p>
+      </div>
+      <div class="header-actions">
+        <label class="btn-upload-primary" for="file-input" id="header-upload-trigger">
+          Upload Artwork
+        </label>
+        <input type="file" id="file-input" accept="image/*" hidden />
+      </div>
+    </div>
+  </header>
+
+  <main class="atelier-main">
+    <!-- Artwork & Benchmark Selector Strip -->
+    <section class="source-strip" aria-label="Select or upload artwork">
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Drop an image file here or click to upload">
+        <div class="dropzone-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <div class="dropzone-text">
+          <strong>Drop any painting or photo</strong>
+          <span>PNG, JPG, WebP up to 25 MB</span>
+        </div>
+      </div>
+
+      <div class="gallery-panel">
+        <div class="gallery-header">
+          <div class="tab-group" role="tablist" aria-label="Sample categories">
+            <button type="button" class="tab-btn active" id="tab-paintings" role="tab" aria-selected="true" data-category="painting">
+              Impressionist Studies
+            </button>
+            <button type="button" class="tab-btn" id="tab-benchmarks" role="tab" aria-selected="false" data-category="benchmark">
+              Calibration Benchmarks
+            </button>
+          </div>
+          <span class="gallery-hint">Select a study to analyze immediately</span>
+        </div>
+        <div class="sample-cards" id="sample-cards" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Primary Two-Column Analysis Workspace -->
+    <section class="workspace-grid" aria-label="Puzzle analysis workspace">
+      <!-- Left Stage: Interactive Canvas + Distance Curve -->
+      <div class="stage-column">
+        <article class="sheet canvas-sheet">
+          <div class="canvas-toolbar">
+            <div class="segmented" role="group" aria-label="Canvas overlay mode">
+              <button type="button" class="seg-btn active" id="mode-heatmap" data-mode="heatmap">
+                Difficulty Heatmap
+              </button>
+              <button type="button" class="seg-btn" id="mode-clusters" data-mode="clusters">
+                Sorting Piles
+              </button>
+              <button type="button" class="seg-btn" id="mode-artwork" data-mode="artwork">
+                Original + Grid
+              </button>
+            </div>
+
+            <div class="toolbar-controls">
+              <label class="inline-control" for="overlay-opacity">
+                <span>Overlay</span>
+                <input type="range" id="overlay-opacity" min="0" max="100" value="62" />
+              </label>
+              <label class="toggle-control" for="toggle-grid">
+                <input type="checkbox" id="toggle-grid" checked />
+                <span>Cut Lines</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="canvas-frame" id="canvas-frame">
+            <canvas id="puzzle-canvas" aria-label="Interactive puzzle difficulty map"></canvas>
+            <div class="canvas-loading" id="canvas-loading" hidden>
+              <div class="spinner" aria-hidden="true"></div>
+              <span id="loading-label">Slicing pieces &amp; extracting CIELAB + Gabor features…</span>
+            </div>
+            <div class="piece-tooltip" id="piece-tooltip" hidden></div>
+          </div>
+
+          <div class="canvas-footer">
+            <div class="legend-block" id="canvas-legend">
+              <span class="legend-label">Piece Confusability</span>
+              <div class="heatmap-bar" aria-hidden="true"></div>
+              <div class="legend-ticks">
+                <span>Distinct</span>
+                <span>Ambiguous</span>
+              </div>
+            </div>
+
+            <div class="inspector-status" id="inspector-status">
+              <span class="inspector-hint">Click any piece on the artwork to reveal its visual twins across the puzzle.</span>
+              <button type="button" class="btn-ghost-sm" id="clear-selection-btn" hidden>
+                Clear Selection
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Geospatial vs. Visual Distance Curve -->
+        <article class="sheet curve-sheet">
+          <div class="section-head">
+            <div>
+              <h2>Geospatial Distance vs. Visual Dissimilarity</h2>
+              <p class="section-caption">
+                An easy puzzle rises steeply (neighbors look alike, far pieces look different). A flat curve signals distant visual look-alikes.
+              </p>
+            </div>
+            <div class="curve-badge" id="curve-rho-badge">ρ = —</div>
+          </div>
+          <div class="curve-container" id="distance-curve-container">
+            <svg id="distance-curve-svg" viewBox="0 0 640 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Chart of geospatial distance versus visual distance"></svg>
+          </div>
+        </article>
+      </div>
+
+      <!-- Right Sidebar: Controls, Hero Score, Sub-Metrics, Clusters -->
+      <aside class="inspector-column">
+        <!-- Configuration Controls -->
+        <article class="sheet controls-sheet">
+          <div class="control-block">
+            <div class="control-label-row">
+              <label for="pieces-slider">Target Piece Count</label>
+              <output class="mono-readout" id="pieces-output" for="pieces-slider">500 pieces</output>
+            </div>
+            <div class="preset-row" id="piece-presets">
+              <button type="button" class="preset-btn" data-pieces="100">100</button>
+              <button type="button" class="preset-btn" data-pieces="300">300</button>
+              <button type="button" class="preset-btn active" data-pieces="500">500</button>
+              <button type="button" class="preset-btn" data-pieces="1000">1000</button>
+              <button type="button" class="preset-btn" data-pieces="1500">1500</button>
+            </div>
+            <input type="range" id="pieces-slider" min="25" max="2000" step="25" value="500" />
+          </div>
+
+          <div class="control-block">
+            <div class="control-label-row">
+              <label for="pattern-slider">Color vs. Brushwork Weight</label>
+              <output class="mono-readout" id="pattern-output" for="pattern-slider">65% Color · 35% Pattern</output>
+            </div>
+            <input type="range" id="pattern-slider" min="0" max="100" step="5" value="35" />
+            <div class="slider-ends">
+              <span>Pure Color</span>
+              <span>Balanced</span>
+              <span>Pure Texture</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn-analyze" id="reanalyze-btn">
+            Recalculate Complexity
+          </button>
+        </article>
+
+        <!-- Hero Complexity Score -->
+        <article class="sheet score-sheet">
+          <div class="score-header">
+            <div>
+              <span class="eyebrow" id="active-artwork-label">Loading study…</span>
+              <div class="score-figure-row">
+                <span class="score-number" id="score-value">—</span>
+                <span class="score-denom">/ 100</span>
+                <span class="tier-tag" id="tier-tag">—</span>
+              </div>
+            </div>
+            <div class="grid-meta" id="grid-meta">— × —</div>
+          </div>
+
+          <p class="insight-copy" id="summary-insight">
+            Select a painting or upload an image to compute its spatial–visual puzzle complexity.
+          </p>
+
+          <div class="kpi-row">
+            <div class="kpi-item">
+              <span class="kpi-label">Avg. Visual Twins</span>
+              <strong class="kpi-value" id="kpi-twins">—</strong>
+              <span class="kpi-sub">look-alikes per piece</span>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label">Sorting Piles</span>
+              <strong class="kpi-value" id="kpi-piles">—</strong>
+              <span class="kpi-sub" id="kpi-piles-sub">visual clusters</span>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-label">Spatial–Visual ρ</span>
+              <strong class="kpi-value" id="kpi-rho">—</strong>
+              <span class="kpi-sub">distance correlation</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- 4 Sub-Metric Breakdown -->
+        <article class="sheet breakdown-sheet">
+          <h2>Complexity Decomposition</h2>
+
+          <div class="metric-row">
+            <div class="metric-head">
+              <span class="metric-name">Non-Local Confusability <small>(40%)</small></span>
+              <strong class="metric-val" id="val-conf">—</strong>
+            </div>
+            <div class="metric-track"><div class="metric-fill" id="bar-conf"></div></div>
+            <p class="metric-note" id="note-conf">Expected spatial placement error across visually similar pieces.</p>
+          </div>
+
+          <div class="metric-row">
+            <div class="metric-head">
+              <span class="metric-name">Spatial–Visual Discordance <small>(20%)</small></span>
+              <strong class="metric-val" id="val-disc">—</strong>
+            </div>
+            <div class="metric-track"><div class="metric-fill" id="bar-disc"></div></div>
+            <p class="metric-note" id="note-disc">Neighbor similarity vs. distant piece dissimilarity.</p>
+          </div>
+
+          <div class="metric-row">
+            <div class="metric-head">
+              <span class="metric-name">Visual Cluster Difficulty <small>(20%)</small></span>
+              <strong class="metric-val" id="val-clst">—</strong>
+            </div>
+            <div class="metric-track"><div class="metric-fill" id="bar-clst"></div></div>
+            <p class="metric-note" id="note-clst">How cleanly pieces separate into distinct visual sorting piles.</p>
+          </div>
+
+          <div class="metric-row">
+            <div class="metric-head">
+              <span class="metric-name">Cluster Spatial Scatter <small>(20%)</small></span>
+              <strong class="metric-val" id="val-sctt">—</strong>
+            </div>
+            <div class="metric-track"><div class="metric-fill" id="bar-sctt"></div></div>
+            <p class="metric-note" id="note-sctt">Whether visual piles form compact regions or scattered islands.</p>
+          </div>
+        </article>
+
+        <!-- Visual Sorting Piles Breakdown -->
+        <article class="sheet clusters-sheet">
+          <div class="section-head">
+            <div>
+              <h2>Discovered Sorting Piles</h2>
+              <p class="section-caption">Click a pile to isolate its pieces on the canvas.</p>
+            </div>
+            <button type="button" class="btn-ghost-sm" id="clear-cluster-btn" hidden>Show All</button>
+          </div>
+          <div class="cluster-list" id="cluster-list"></div>
+        </article>
+      </aside>
+    </section>
+
+    <!-- Session Comparison Table -->
+    <section class="sheet history-sheet" id="history-section" aria-label="Session comparison log" hidden>
+      <div class="section-head">
+        <div>
+          <h2>Session Comparison Log</h2>
+          <p class="section-caption">Compare difficulty across artworks and piece counts. Click any row to revisit.</p>
+        </div>
+        <button type="button" class="btn-ghost-sm" id="clear-history-btn">Clear Log</button>
+      </div>
+      <div class="table-scroll">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>Study / Artwork</th>
+              <th class="num">Pieces</th>
+              <th class="num">Score</th>
+              <th>Tier</th>
+              <th class="num">Non-Local Conf.</th>
+              <th class="num">Discordance</th>
+              <th class="num">Cluster Diff.</th>
+              <th class="num">Spatial Scatter</th>
+              <th class="num">Twins / Piece</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
